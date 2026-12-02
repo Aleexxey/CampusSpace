@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusSpace — Бронирование учебных пространств</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Top Navbar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+          CS
+        </div>
+        <div>
+          <span class="font-bold text-lg tracking-tight text-slate-900">CampusSpace</span>
+          <p class="text-xs text-slate-500 hidden sm:block">Цифровая экосистема бронирования аудиторий</p>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center gap-1 sm:gap-2 bg-slate-100 p-1 rounded-xl">
+        <button id="nav-catalog" onclick="switchTab('catalog')" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-white text-blue-600 shadow-sm transition">
+          Каталог и карта
+        </button>
+        <button id="nav-cabinet" onclick="switchTab('cabinet')" class="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5">
+          <span>Личный кабинет</span>
+          <span id="notif-badge" class="hidden bg-rose-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+        <button id="nav-admin" onclick="switchTab('admin')" class="hidden px-3 py-1.5 rounded-lg text-sm font-medium text-amber-700 hover:bg-amber-50 transition">
+          Модерация заявок
+        </button>
+        <a href="/docs" target="_blank" class="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:text-blue-600 transition hidden md:inline-block">
+          Swagger API ↗
+        </a>
+      </nav>
+
+      <!-- Active Role Switcher (Demo multi-role access) -->
+      <div class="flex items-center gap-2">
+        <label for="user-switcher" class="text-xs font-medium text-slate-500 hidden lg:inline">Активная роль:</label>
+        <select id="user-switcher" onchange="handleUserChange()" class="text-sm border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm"></div>
+
+  <!-- MAIN CONTENT -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
+
+    <!-- ==================== TAB 1: CATALOG & CAMPUS MAP ==================== -->
+    <section id="tab-catalog" class="space-y-6">
+
+      <!-- Interactive Campus Map + Quick Building Filter -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+          <div>
+            <h1 class="text-xl font-bold text-slate-900">Интерактивная карта кампуса и поиск помещений</h1>
+            <p class="text-sm text-slate-500">Выберите корпус на схеме или настройте фильтры по вместимости, оборудованию и режиму доступа</p>
+          </div>
+          <button onclick="resetFilters()" class="self-start md:self-auto text-sm text-blue-600 hover:text-blue-800 font-medium">
+            Сбросить все фильтры
+          </button>
+        </div>
+
+        <!-- Schematic Map -->
+        <div class="relative w-full h-44 sm:h-52 rounded-xl bg-gradient-to-br from-sky-50 via-blue-50 to-indigo-50 border border-blue-100 overflow-hidden mb-5">
+          <svg class="w-full h-full opacity-40" viewBox="0 0 800 220" preserveAspectRatio="none">
+            <path d="M 40 160 Q 250 140 420 110 T 760 65" fill="none" stroke="#93c5fd" stroke-width="14" stroke-linecap="round"/>
+            <path d="M 220 30 L 220 190" fill="none" stroke="#cbd5e1" stroke-width="8" stroke-dasharray="10,8"/>
+            <path d="M 520 25 L 520 195" fill="none" stroke="#cbd5e1" stroke-width="8" stroke-dasharray="10,8"/>
+          </svg>
+          <div id="campus-pins" class="absolute inset-0"></div>
+          <span class="absolute bottom-2 right-3 text-xs text-slate-500 bg-white/80 px-2 py-0.5 rounded">Нажмите на маркер корпуса для фильтрации</span>
+        </div>
+
+        <!-- 5 Filters Bar (Requirement: keyword search + >=4 filter parameters) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <div class="lg:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 mb-1">Ключевое слово</label>
+            <input id="filter-q" type="text" oninput="loadRooms()" placeholder="Например: Р-314, коворкинг, ВКС..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">1. Корпус</label>
+            <select id="filter-building" onchange="loadRooms()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <option value="">Все корпуса</option>
+              <option value="ИРИТ-РТФ">ИРИТ-РТФ (Мира, 32)</option>
+              <option value="ГУК">ГУК (Мира, 19)</option>
+              <option value="УГИ">УГИ (Ленина, 51)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">2. Тип пространства</label>
+            <select id="filter-type" onchange="loadRooms()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <option value="">Все типы</option>
+              <option value="coworking">Коворкинг</option>
+              <option value="meeting">Переговорная</option>
+              <option value="computer_lab">Компьютерный класс</option>
+              <option value="lecture">Лекционная аудитория</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">3. Оснащение</label>
+            <select id="filter-amenity" onchange="loadRooms()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <option value="">Любое оснащение</option>
+              <option value="projector">Лазерный проектор</option>
+              <option value="whiteboard">Маркерная доска</option>
+              <option value="pc">Рабочие ПК</option>
+              <option value="vc_system">ВКС-система</option>
+              <option value="sockets">Розетки и Wi-Fi 6</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">4. Мест от</label>
+              <input id="filter-cap" type="number" min="1" max="100" oninput="loadRooms()" placeholder="2" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">5. Доступ</label>
+              <select id="filter-approval" onchange="loadRooms()" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm bg-white">
+                <option value="">Все</option>
+                <option value="auto">Авто</option>
+                <option value="manual">Одобрение</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rooms Grid -->
+      <div id="rooms-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+    </section>
+
+    <!-- ==================== TAB 2: PERSONAL CABINET ==================== -->
+    <section id="tab-cabinet" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        <!-- Profile & Settings Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex items-center gap-3">
+            <div id="profile-avatar" class="w-12 h-12 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-lg">СА</div>
+            <div>
+              <h2 id="profile-name" class="font-bold text-slate-900">—</h2>
+              <span id="profile-role-badge" class="inline-block text-xs font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">—</span>
+            </div>
+          </div>
+          <div class="space-y-3 pt-2 border-t border-slate-100 text-sm">
+            <div>
+              <label class="block text-xs text-slate-500 mb-1">Учебная группа / подразделение</label>
+              <input id="profile-group-input" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
+            </div>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="profile-notify-email" type="checkbox" class="rounded text-blue-600" />
+              <span>Отправлять уведомления на университетский Email</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="profile-notify-push" type="checkbox" class="rounded text-blue-600" />
+              <span>Push-напоминания за 30 минут до начала брони</span>
+            </label>
+            <button onclick="saveProfile()" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-medium py-2 rounded-lg text-sm transition">
+              Сохранить настройки профиля
+            </button>
+          </div>
+        </div>
+
+        <!-- Notifications Center -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-bold text-slate-900">Уведомления и напоминания</h3>
+            <button onclick="markAllRead()" class="text-xs text-blue-600 hover:underline font-medium">Отметить все прочитанными</button>
+          </div>
+          <div id="notifications-list" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <!-- Recurring Bookings -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <h3 class="font-bold text-slate-900 mb-3">Регулярные (рекуррентные) бронирования</h3>
+        <div id="recurring-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+
+      <!-- User Booking History & Active Bookings -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <h3 class="font-bold text-slate-900 mb-4">Мои бронирования и история статусов</h3>
+        <div id="my-bookings-list" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: ADMIN MODERATION ==================== -->
+    <section id="tab-admin" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <h2 class="text-xl font-bold text-slate-900 mb-1">Панель администратора кампуса</h2>
+        <p class="text-sm text-slate-500 mb-4">Согласование заявок на специализированные аудитории и контроль загрузки помещений</p>
+        <div id="admin-bookings-list" class="space-y-3"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODAL: CALENDAR SLOTS, BOOKING & REVIEWS ==================== -->
+  <div id="room-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden my-8">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <span id="modal-room-badge" class="text-xs font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700"></span>
+          <h3 id="modal-room-title" class="text-lg font-bold text-slate-900 mt-1"></h3>
+        </div>
+        <button onclick="closeRoomModal()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="p-6 space-y-6 max-h-[80vh] overflow-y-auto">
+        <!-- Step 1: Interactive Calendar Slots -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <label class="font-semibold text-sm text-slate-800">1. Выберите дату и свободный слот:</label>
+            <input id="slot-date" type="date" onchange="loadRoomSlots()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
+          </div>
+          <div id="slots-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+
+        <!-- Step 2: Booking Form -->
+        <form id="booking-form" onsubmit="submitBooking(event)" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-sm text-slate-800">2. Параметры бронирования</span>
+            <span id="selected-slot-label" class="text-xs font-bold text-blue-600">Слот не выбран</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-slate-600 mb-1">Цель бронирования</label>
+              <input id="book-purpose" type="text" required placeholder="Например: Собрание команды проекта" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 mb-1">Участников</label>
+              <input id="book-attendees" type="number" min="1" value="4" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white" />
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+            <input id="book-recurring" type="checkbox" class="rounded text-blue-600" />
+            <span>Сделать бронирование регулярным (повторять еженедельно до конца семестра)</span>
+          </label>
+          <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl text-sm transition shadow-sm">
+            Забронировать помещение
+          </button>
+        </form>
+
+        <!-- Step 3: Reviews & Ratings -->
+        <div class="border-t border-slate-200 pt-4 space-y-3">
+          <h4 class="font-semibold text-sm text-slate-800">Отзывы и оценка помещения (чистота, оснащение, комфорт)</h4>
+          <div id="modal-reviews-list" class="space-y-2 max-h-44 overflow-y-auto"></div>
+
+          <!-- Add review -->
+          <form onsubmit="submitReview(event)" class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+            <div class="grid grid-cols-3 gap-2 text-xs">
+              <div>
+                <label class="block text-slate-600">Чистота (1–5)</label>
+                <input id="rev-clean" type="number" min="1" max="5" value="5" class="w-full border border-slate-300 rounded px-2 py-1 bg-white" />
+              </div>
+              <div>
+                <label class="block text-slate-600">Оснащение (1–5)</label>
+                <input id="rev-equip" type="number" min="1" max="5" value="5" class="w-full border border-slate-300 rounded px-2 py-1 bg-white" />
+              </div>
+              <div>
+                <label class="block text-slate-600">Комфорт (1–5)</label>
+                <input id="rev-comfort" type="number" min="1" max="5" value="5" class="w-full border border-slate-300 rounded px-2 py-1 bg-white" />
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <input id="rev-comment" type="text" required placeholder="Оставьте отзыв об аудитории..." class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white" />
+              <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-1.5 rounded-lg text-sm font-medium">Отправить</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let users = [];
+    let currentUser = null;
+    let activeRoom = null;
+    let selectedSlot = null;
+
+    function showToast(msg, isError = false) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = `fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm font-medium ${isError ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'}`;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 3500);
+    }
+
+    async function init() {
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('slot-date').value = today;
+
+      const res = await fetch('/api/users');
+      users = await res.json();
+      const switcher = document.getElementById('user-switcher');
+      switcher.innerHTML = users.map(u =>
+        `<option value="${u.id}">${u.full_name} (${u.role_name})</option>`
+      ).join('');
+      currentUser = users[0];
+
+      await loadCampusMap();
+      await loadRooms();
+      await refreshUserContext();
+    }
+
+    function handleUserChange() {
+      const id = parseInt(document.getElementById('user-switcher').value);
+      currentUser = users.find(u => u.id === id);
+      refreshUserContext();
+      showToast(`Вы переключились на роль: ${currentUser.role_name}`);
+    }
+
+    async function refreshUserContext() {
+      const adminBtn = document.getElementById('nav-admin');
+      if (currentUser.role_code === 'admin') {
+        adminBtn.classList.remove('hidden');
+      } else {
+        adminBtn.classList.add('hidden');
+        if (!document.getElementById('tab-admin').classList.contains('hidden')) {
+          switchTab('catalog');
+        }
+      }
+
+      // Fill profile
+      document.getElementById('profile-name').textContent = currentUser.full_name;
+      document.getElementById('profile-role-badge').textContent = `${currentUser.role_name} • ${currentUser.email}`;
+      document.getElementById('profile-avatar').textContent = currentUser.full_name.split(' ').slice(0,2).map(w => w[0]).join('');
+      document.getElementById('profile-group-input').value = currentUser.group_or_dept;
+      document.getElementById('profile-notify-email').checked = currentUser.notify_email;
+      document.getElementById('profile-notify-push').checked = currentUser.notify_push;
+
+      await loadNotifications();
+      await loadMyBookings();
+      await loadRecurringRules();
+      if (currentUser.role_code === 'admin') {
+        await loadAdminBookings();
+      }
+    }
+
+    function switchTab(tab) {
+      ['catalog', 'cabinet', 'admin'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`nav-${t}`);
+        if (btn) {
+          btn.classList.remove('bg-white', 'text-blue-600', 'shadow-sm');
+          btn.classList.add('text-slate-600');
+        }
+      });
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`nav-${tab}`);
+      activeBtn.classList.add('bg-white', 'text-blue-600', 'shadow-sm');
+      activeBtn.classList.remove('text-slate-600');
+      refreshUserContext();
+    }
+
+    async function loadCampusMap() {
+      const res = await fetch('/api/buildings');
+      const buildings = await res.json();
+      const container = document.getElementById('campus-pins');
+      container.innerHTML = buildings.map(b => `
+        <button onclick="selectBuildingFromMap('${b.code}')"
+          style="left: ${b.map_x}%; top: ${b.map_y}%;"
+          class="transform -translate-x-1/2 -translate-y-1/2 absolute bg-white hover:bg-blue-600 hover:text-white text-slate-900 border-2 border-blue-600 rounded-xl px-3 py-1.5 shadow-md transition text-left group">
+          <div class="font-bold text-xs sm:text-sm">${b.code}</div>
+          <div class="text-[11px] opacity-80">${b.address} • ${b.rooms_count} ауд.</div>
+        </button>
+      `).join('');
+    }
+
+    function selectBuildingFromMap(code) {
+      document.getElementById('filter-building').value = code;
+      loadRooms();
+      showToast(`Выбран корпус: ${code}`);
+    }
+
+    function resetFilters() {
+      document.getElementById('filter-q').value = '';
+      document.getElementById('filter-building').value = '';
+      document.getElementById('filter-type').value = '';
+      document.getElementById('filter-amenity').value = '';
+      document.getElementById('filter-cap').value = '';
+      document.getElementById('filter-approval').value = '';
+      loadRooms();
+    }
+
+    async function loadRooms() {
+      const params = new URLSearchParams();
+      const q = document.getElementById('filter-q').value.trim();
+      const building = document.getElementById('filter-building').value;
+      const roomType = document.getElementById('filter-type').value;
+      const amenity = document.getElementById('filter-amenity').value;
+      const minCap = document.getElementById('filter-cap').value;
+      const approval = document.getElementById('filter-approval').value;
+
+      if (q) params.append('q', q);
+      if (building) params.append('building', building);
+      if (roomType) params.append('room_type', roomType);
+      if (amenity) params.append('amenity', amenity);
+      if (minCap) params.append('min_capacity', minCap);
+      if (approval) params.append('approval_mode', approval);
+
+      const res = await fetch(`/api/rooms?${params.toString()}`);
+      const rooms = await res.json();
+      const grid = document.getElementById('rooms-grid');
+
+      if (!rooms.length) {
+        grid.innerHTML = `<div class="col-span-full text-center py-12 bg-white rounded-2xl border border-slate-200 text-slate-500">По выбранным фильтрам помещений не найдено.</div>`;
+        return;
+      }
+
+      grid.innerHTML = rooms.map(r => `
+        <article class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col">
+          <img src="${r.image_url}" alt="${r.title}" class="w-full h-40 object-cover" />
+          <div class="p-4 flex-1 flex flex-col justify-between space-y-4">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">${r.building_code} • ${r.type_name}</span>
+                <span class="text-xs font-bold text-amber-600">★ ${r.avg_rating} (${r.reviews_count})</span>
+              </div>
+              <h3 class="font-bold text-base text-slate-900">${r.room_number} — ${r.title}</h3>
+              <p class="text-xs text-slate-500 mt-1">Этаж ${r.floor} • Вместимость: до <b>${r.capacity} чел.</b></p>
+              <p class="text-xs mt-1.5 ${r.requires_approval ? 'text-amber-700' : 'text-emerald-700'} font-medium">
+                ${r.requires_approval ? '⏳ Требует одобрения администратора' : '⚡ Автоматическое подтверждение'}
+              </p>
+              <div class="flex flex-wrap gap-1.5 mt-3">
+                ${r.amenities.map(a => `<span class="text-[11px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded-md">${a.name} (${a.quantity})</span>`).join('')}
+              </div>
+            </div>
+            <button onclick='openRoomModal(${JSON.stringify(r)})' class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-xl text-sm transition">
+              Выбрать слот и забронировать
+            </button>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    async function openRoomModal(room) {
+      activeRoom = room;
+      selectedSlot = null;
+      document.getElementById('selected-slot-label').textContent = 'Слот не выбран';
+      document.getElementById('modal-room-badge').textContent = `${room.building_code} • ${room.type_name} • до ${room.capacity} мест`;
+      document.getElementById('modal-room-title').textContent = `${room.room_number} — ${room.title}`;
+      document.getElementById('book-attendees').max = room.capacity;
+
+      const modal = document.getElementById('room-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      await loadRoomSlots();
+      await loadRoomReviews();
+    }
+
+    function closeRoomModal() {
+      const modal = document.getElementById('room-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function loadRoomSlots() {
+      const dateVal = document.getElementById('slot-date').value;
+      const res = await fetch(`/api/rooms/${activeRoom.id}/slots?date=${dateVal}`);
+      const slots = await res.json();
+      const grid = document.getElementById('slots-grid');
+
+      grid.innerHTML = slots.map(s => {
+        if (!s.is_available) {
+          return `
+            <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-400 text-xs">
+              <div class="font-bold">${s.start_time} – ${s.end_time}</div>
+              <div class="truncate mt-0.5">${s.status === 'pending' ? 'На согласовании' : 'Занято'}: ${s.booked_by}</div>
+            </div>`;
+        }
+        const isSel = selectedSlot && selectedSlot.start_time === s.start_time;
+        return `
+          <button type="button" onclick="selectSlot('${s.start_time}', '${s.end_time}')"
+            class="p-2.5 rounded-xl border text-left transition text-xs ${isSel ? 'border-blue-600 bg-blue-600 text-white shadow-sm' : 'border-emerald-200 bg-emerald-50/70 hover:border-blue-500 text-slate-800'}">
+            <div class="font-bold">${s.start_time} – ${s.end_time}</div>
+            <div class="mt-0.5 ${isSel ? 'text-blue-100' : 'text-emerald-700'}">Свободно</div>
+          </button>`;
+      }).join('');
+    }
+
+    function selectSlot(start, end) {
+      selectedSlot = { start_time: start, end_time: end };
+      document.getElementById('selected-slot-label').textContent = `Выбрано: ${start} – ${end}`;
+      loadRoomSlots();
+    }
+
+    async function submitBooking(e) {
+      e.preventDefault();
+      if (!selectedSlot) {
+        showToast('Пожалуйста, выберите свободный временной слот!', true);
+        return;
+      }
+      const payload = {
+        user_id: currentUser.id,
+        room_id: activeRoom.id,
+        booking_date: document.getElementById('slot-date').value,
+        start_time: selectedSlot.start_time,
+        end_time: selectedSlot.end_time,
+        purpose: document.getElementById('book-purpose').value,
+        attendees_count: parseInt(document.getElementById('book-attendees').value),
+        is_recurring: document.getElementById('book-recurring').checked,
+      };
+
+      const res = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.detail || 'Ошибка при бронировании', true);
+        return;
+      }
+
+      showToast(
+        data.status === 'confirmed'
+          ? `Бронь #${data.id} подтверждена! Переходим в личный кабинет...`
+          : `Заявка #${data.id} отправлена на одобрение администратору!`
+      );
+      closeRoomModal();
+      switchTab('cabinet');
+    }
+
+    async function loadRoomReviews() {
+      const res = await fetch(`/api/rooms/${activeRoom.id}/reviews`);
+      const reviews = await res.json();
+      const list = document.getElementById('modal-reviews-list');
+      if (!reviews.length) {
+        list.innerHTML = `<p class="text-xs text-slate-400">Пока нет отзывов.</p>`;
+        return;
+      }
+      list.innerHTML = reviews.map(r => `
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+          <div class="flex justify-between font-semibold text-slate-800">
+            <span>${r.author_name} <span class="font-normal text-slate-400">(${r.author_group})</span></span>
+            <span class="text-amber-600">★ ${r.avg_score}</span>
+          </div>
+          <p class="text-slate-600 mt-1">${r.comment}</p>
+          <div class="text-[11px] text-slate-400 mt-1">Чистота: ${r.cleanliness_score} • Оснащение: ${r.equipment_score} • Комфорт: ${r.comfort_score}</div>
+        </div>
+      `).join('');
+    }
+
+    async function submitReview(e) {
+      e.preventDefault();
+      const payload = {
+        user_id: currentUser.id,
+        room_id: activeRoom.id,
+        cleanliness_score: parseInt(document.getElementById('rev-clean').value),
+        equipment_score: parseInt(document.getElementById('rev-equip').value),
+        comfort_score: parseInt(document.getElementById('rev-comfort').value),
+        comment: document.getElementById('rev-comment').value,
+      };
+      const res = await fetch('/api/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        document.getElementById('rev-comment').value = '';
+        showToast('Спасибо! Ваш отзыв добавлен.');
+        await loadRoomReviews();
+        await loadRooms();
+      }
+    }
+
+    function statusBadge(status) {
+      const map = {
+        confirmed: ['Подтверждено', 'bg-emerald-100 text-emerald-800'],
+        pending: ['На согласовании', 'bg-amber-100 text-amber-800'],
+        rejected: ['Отклонено', 'bg-rose-100 text-rose-800'],
+        cancelled: ['Отменено', 'bg-slate-200 text-slate-700'],
+      };
+      const [label, cls] = map[status] || [status, 'bg-slate-100 text-slate-700'];
+      return `<span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${cls}">${label}</span>`;
+    }
+
+    async function loadMyBookings() {
+      const res = await fetch(`/api/bookings?user_id=${currentUser.id}`);
+      const bookings = await res.json();
+      const container = document.getElementById('my-bookings-list');
+      if (!bookings.length) {
+        container.innerHTML = `<p class="text-sm text-slate-400">У вас пока нет бронирований.</p>`;
+        return;
+      }
+      container.innerHTML = bookings.map(b => `
+        <div class="p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-bold text-slate-900">#${b.id} • ${b.room_number} (${b.building_code})</span>
+              ${statusBadge(b.status)}
+            </div>
+            <p class="text-sm text-slate-700">${b.room_title} — <b>${b.booking_date}</b> (${b.start_time}–${b.end_time})</p>
+            <p class="text-xs text-slate-500">Цель: ${b.purpose} • Участников: ${b.attendees_count}</p>
+            <div class="text-[11px] text-slate-400 pt-1">
+              История: ${b.logs.map(l => `${l.new_status} (${l.changed_at})`).join(' → ')}
+            </div>
+          </div>
+          ${['confirmed', 'pending'].includes(b.status) ? `
+            <button onclick="changeBookingStatus(${b.id}, 'cancelled')" class="self-start sm:self-center px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-medium">
+              Отменить бронь
+            </button>` : ''}
+        </div>
+      `).join('');
+    }
+
+    async function loadAdminBookings() {
+      const res = await fetch('/api/bookings');
+      const bookings = await res.json();
+      const container = document.getElementById('admin-bookings-list');
+      container.innerHTML = bookings.map(b => `
+        <div class="p-4 rounded-xl border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-slate-900">Заявка #${b.id} • ${b.room_number} (${b.building_code})</span>
+              ${statusBadge(b.status)}
+            </div>
+            <p class="text-sm text-slate-700">Заявитель: <b>${b.user_name}</b> (${b.user_group})</p>
+            <p class="text-xs text-slate-500">${b.booking_date} (${b.start_time}–${b.end_time}) • Цель: ${b.purpose}</p>
+          </div>
+          ${b.status === 'pending' ? `
+            <div class="flex gap-2">
+              <button onclick="changeBookingStatus(${b.id}, 'confirmed')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium">
+                Одобрить
+              </button>
+              <button onclick="changeBookingStatus(${b.id}, 'rejected')" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium">
+                Отклонить
+              </button>
+            </div>` : ''}
+        </div>
+      `).join('');
+    }
+
+    async function changeBookingStatus(bookingId, newStatus) {
+      const res = await fetch(`/api/bookings/${bookingId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          admin_user_id: currentUser.id,
+          status: newStatus,
+        }),
+      });
+      if (res.ok) {
+        showToast(`Статус заявки #${bookingId} обновлён`);
+        await refreshUserContext();
+      }
+    }
+
+    async function loadNotifications() {
+      const res = await fetch(`/api/users/${currentUser.id}/notifications`);
+      const notifs = await res.json();
+      const unread = notifs.filter(n => !n.is_read).length;
+      const badge = document.getElementById('notif-badge');
+      if (unread > 0) {
+        badge.textContent = unread;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+      const list = document.getElementById('notifications-list');
+      list.innerHTML = notifs.map(n => `
+        <div class="p-3 rounded-xl border ${n.is_read ? 'bg-slate-50 border-slate-100' : 'bg-blue-50/60 border-blue-200'} text-xs">
+          <div class="flex justify-between font-semibold text-slate-800">
+            <span>${n.title}</span>
+            <span class="text-slate-400 font-normal">${n.created_at}</span>
+          </div>
+          <p class="text-slate-600 mt-1">${n.message}</p>
+        </div>
+      `).join('');
+    }
+
+    async function markAllRead() {
+      await fetch(`/api/users/${currentUser.id}/notifications/read-all`, { method: 'POST' });
+      await loadNotifications();
+    }
+
+    async function loadRecurringRules() {
+      const res = await fetch(`/api/users/${currentUser.id}/recurring`);
+      const rules = await res.json();
+      const container = document.getElementById('recurring-list');
+      if (!rules.length) {
+        container.innerHTML = `<p class="text-xs text-slate-400">Регулярных бронирований нет.</p>`;
+        return;
+      }
+      container.innerHTML = rules.map(r => `
+        <div class="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2 text-xs">
+          <div>
+            <div class="font-bold text-slate-800">${r.room_number} (${r.building_code}) • ${r.weekday_name}</div>
+            <div class="text-slate-600">${r.start_time}–${r.end_time} (до ${r.valid_until}) • ${r.purpose}</div>
+          </div>
+          <button onclick="toggleRecurring(${r.id})" class="px-2.5 py-1 rounded-lg font-medium ${r.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">
+            ${r.is_active ? 'Активно' : 'На паузе'}
+          </button>
+        </div>
+      `).join('');
+    }
+
+    async function toggleRecurring(ruleId) {
+      await fetch(`/api/recurring/${ruleId}/toggle`, { method: 'PATCH' });
+      await loadRecurringRules();
+      showToast('Статус регулярного правила изменён');
+    }
+
+    async function saveProfile() {
+      const payload = {
+        group_or_dept: document.getElementById('profile-group-input').value,
+        notify_email: document.getElementById('profile-notify-email').checked,
+        notify_push: document.getElementById('profile-notify-push').checked,
+      };
+      const res = await fetch(`/api/users/${currentUser.id}/profile`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        showToast('Настройки профиля сохранены');
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
